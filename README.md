@@ -1,5 +1,10 @@
 # Installation
-Run the install.sh script. Tested on Ubuntu 24.04.
+Tested on Ubuntu 24.04.
+
+One-line Ubuntu install (clones the repo into `~/.dotfiles` and runs the installer):
+`wget -qO- https://raw.githubusercontent.com/DiegoYegros/dotfiles/master/scripts/bootstrap-ubuntu.sh | bash`
+
+If you already cloned the repo manually, run `bash scripts/install.sh`.
 
 # Features
 - Automatically configure Nerd Fonts, tmux, zsh, i3, nvim.
