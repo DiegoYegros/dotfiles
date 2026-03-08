@@ -129,6 +129,117 @@ dnf_deps_extra=(
     "openvpn"
 )
 
+progress_poll_interval=2
+
+start_install_log() {
+    local distro_name=$1
+    log_file="installation_script_log-$(date +"%Y%m%d_%H%M%S").txt"
+    echo "Starting ${distro_name} installation at $(date)" >"$log_file"
+}
+
+show_log_snapshot() {
+    local label=$1
+    local step_log=$2
+    local line_count
+    line_count=$(get_log_line_count "$step_log")
+
+    echo "[$label] Processed ${line_count} log lines. Last 5 lines:"
+
+    if [ "$line_count" -eq 0 ]; then
+        echo "  (waiting for output...)"
+        return
+    fi
+
+    tail -n 5 "$step_log" | sed 's/^/  /'
+}
+
+get_log_line_count() {
+    local step_log=$1
+
+    if [ -f "$step_log" ]; then
+        wc -l <"$step_log"
+    else
+        echo 0
+    fi
+}
+
+run_logged_command() {
+    local label=$1
+    shift
+
+    local step_log
+    local current_line_count
+    local last_line_count=-1
+    local idle_polls=0
+    step_log=$(mktemp)
+
+    echo "$label"
+
+    "$@" > >(tee -a "$log_file" "$step_log" >/dev/null) 2>&1 &
+    local command_pid=$!
+
+    while kill -0 "$command_pid" 2>/dev/null; do
+        sleep "$progress_poll_interval"
+
+        if ! kill -0 "$command_pid" 2>/dev/null; then
+            break
+        fi
+
+        current_line_count=$(get_log_line_count "$step_log")
+
+        if [ "$current_line_count" -ne "$last_line_count" ] || [ "$idle_polls" -ge 4 ]; then
+            show_log_snapshot "$label" "$step_log"
+            last_line_count=$current_line_count
+            idle_polls=0
+        else
+            idle_polls=$((idle_polls + 1))
+        fi
+    done
+
+    wait "$command_pid"
+    local status=$?
+
+    show_log_snapshot "$label" "$step_log"
+    rm -f "$step_log"
+
+    return "$status"
+}
+
+install_package_list() {
+    local label_prefix=$1
+    local array_name=$2
+    shift 2
+
+    local -n packages="$array_name"
+    local cmd=("$@")
+    local total=${#packages[@]}
+    local index=0
+
+    for dep in "${packages[@]}"; do
+        index=$((index + 1))
+        run_logged_command "$label_prefix [$index/$total] $dep" "${cmd[@]}" "$dep"
+        [ $? -eq 0 ] && echo "Installed $dep successfully." || echo "Failed to install $dep"
+    done
+}
+
+start_sudo_keepalive() {
+    sudo -v || exit 1
+
+    while true; do
+        sudo -n true
+        sleep 60
+        kill -0 "$$" || exit
+    done 2>/dev/null &
+
+    sudo_keepalive_pid=$!
+}
+
+stop_sudo_keepalive() {
+    if [ -n "${sudo_keepalive_pid:-}" ]; then
+        kill "$sudo_keepalive_pid" 2>/dev/null || true
+    fi
+}
+
 show_usage() {
     echo "Usage: $0 [OPTIONS]"
     echo "Options:"
@@ -140,21 +251,12 @@ show_usage() {
 
 install_ubuntu() {
     local install_full=$1
-    log_file="installation_script_log-$(date +"%Y%m%d_%H%M%S").txt"
-    echo "Starting Ubuntu installation at $(date)" >"$log_file"
+    start_install_log "Ubuntu"
 
-    for dep in "${apt_deps[@]}"; do
-        echo "Installing apt package [$dep]..."
-        sudo apt-get install -y "$dep" >>"$log_file" 2>&1
-        [ $? -eq 0 ] && echo "Installed $dep successfully." || echo "Failed to install $dep"
-    done
+    install_package_list "Installing apt package" apt_deps sudo apt-get install -y
 
     if [ "$install_full" = true ]; then
-        for dep in "${apt_deps_extra[@]}"; do
-            echo "Installing extra apt package [$dep]..."
-            sudo apt-get install -y "$dep" >>"$log_file" 2>&1
-            [ $? -eq 0 ] && echo "Installed $dep successfully." || echo "Failed to install $dep"
-        done
+        install_package_list "Installing extra apt package" apt_deps_extra sudo apt-get install -y
     fi
 
     install_snap_packages "$install_full"
@@ -163,32 +265,21 @@ install_ubuntu() {
 
 install_fedora() {
     local install_full=$1
-    log_file="installation_script_log-$(date +"%Y%m%d_%H%M%S").txt"
-    echo "Starting Fedora installation at $(date)" >"$log_file"
+    start_install_log "Fedora"
 
-    echo "Enabling RPM Fusion repositories..."
-    sudo dnf install -y https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm \
-        https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm >>"$log_file" 2>&1
+    run_logged_command "Enabling RPM Fusion repositories" sudo dnf install -y https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm \
+        https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm
 
-    for dep in "${dnf_deps[@]}"; do
-        echo "Installing dnf package [$dep]..."
-        sudo dnf install -y "$dep" >>"$log_file" 2>&1
-        [ $? -eq 0 ] && echo "Installed $dep successfully." || echo "Failed to install $dep"
-    done
+    install_package_list "Installing dnf package" dnf_deps sudo dnf install -y
 
     if [ "$install_full" = true ]; then
-        for dep in "${dnf_deps_extra[@]}"; do
-            echo "Installing extra dnf package [$dep]..."
-            sudo dnf install -y "$dep" >>"$log_file" 2>&1
-            [ $? -eq 0 ] && echo "Installed $dep successfully." || echo "Failed to install $dep"
-        done
+        install_package_list "Installing extra dnf package" dnf_deps_extra sudo dnf install -y
     fi
 
     if ! command -v snap &>/dev/null; then
-        echo "Installing snapd..."
-        sudo dnf install -y snapd >>"$log_file" 2>&1
-        sudo systemctl enable --now snapd.socket >>"$log_file" 2>&1
-        sudo ln -s /var/lib/snapd/snap /snap >>"$log_file" 2>&1
+        run_logged_command "Installing snapd" sudo dnf install -y snapd
+        run_logged_command "Enabling snapd socket" sudo systemctl enable --now snapd.socket
+        run_logged_command "Creating snap symlink" sudo ln -s /var/lib/snapd/snap /snap
     fi
 
     install_snap_packages "$install_full"
@@ -197,18 +288,10 @@ install_fedora() {
 
 install_snap_packages() {
     local install_full=$1
-    for dep in "${snap_deps[@]}"; do
-        echo "Installing snap package [$dep]..."
-        sudo snap install "$dep" --classic >>"$log_file" 2>&1
-        [ $? -eq 0 ] && echo "Installed $dep successfully." || echo "Failed to install $dep"
-    done
+    install_package_list "Installing snap package" snap_deps sudo snap install --classic
 
     if [ "$install_full" = true ]; then
-        for dep in "${snap_deps_extra[@]}"; do
-            echo "Installing extra snap package [$dep]..."
-            sudo snap install "$dep" --classic >>"$log_file" 2>&1
-            [ $? -eq 0 ] && echo "Installed $dep successfully." || echo "Failed to install $dep"
-        done
+        install_package_list "Installing extra snap package" snap_deps_extra sudo snap install --classic
     fi
 }
 
@@ -274,6 +357,7 @@ configure() {
 
 main() {
     local install_full=false
+    local distribution
     while [[ $# -gt 0 ]]; do
         case $1 in
             --full) install_full=true ;;
@@ -283,10 +367,19 @@ main() {
         shift
     done
 
-    case $(get_distribution) in
+    distribution=$(get_distribution)
+
+    case "$distribution" in
+        ubuntu|fedora) ;;
+        *) echo "Unsupported distribution"; exit 1 ;;
+    esac
+
+    start_sudo_keepalive
+    trap stop_sudo_keepalive EXIT
+
+    case "$distribution" in
         ubuntu) install_ubuntu "$install_full" ;;
         fedora) install_fedora "$install_full" ;;
-        *) echo "Unsupported distribution"; exit 1 ;;
     esac
 
     configure
