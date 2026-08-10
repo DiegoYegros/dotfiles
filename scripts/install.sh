@@ -315,6 +315,8 @@ setup_common() {
         ["zshrc"]=".zshrc"
         ["bashrc"]=".bashrc"
         ["nostr"]=".config/nostr"
+        ["skills/task"]=".agents/skills/task"
+        ["commands/task.md"]=".config/opencode/commands/task.md"
     )
 
     if [ -f "$HOME/.bashrc" ] && [ ! -L "$HOME/.bashrc" ]; then
@@ -329,6 +331,15 @@ setup_common() {
         mkdir -p "$(dirname "$dest_path")"
         [ ! -L "$dest_path" ] && ln -s "$src_path" "$dest_path"
     done
+
+    global_agents_src="$base_dir/config/AGENTS.md"
+    global_agents_dest="$HOME/AGENTS.md"
+    if [ ! -e "$global_agents_dest" ]; then
+        cp "$global_agents_src" "$global_agents_dest"
+        echo "Installed global agent instructions at $global_agents_dest"
+    else
+        echo "Keeping existing $global_agents_dest"
+    fi
 }
 
 configure() {

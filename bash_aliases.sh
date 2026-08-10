@@ -31,6 +31,7 @@ alias bashfunctions='nvim ~/.bash_functions.sh'
 alias bashvariables='nvim ~/.bash_variables.sh'
 alias sourcebash='source ~/.bashrc'
 alias sourcezsh='source ~/.zshrc'
+alias opencode='opencode --auto'
 
 # NVIM
 alias vim='nvim'
