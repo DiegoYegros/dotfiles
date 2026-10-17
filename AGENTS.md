@@ -1,27 +1,26 @@
-# Dotfiles Repository Guide
+# dotfiles
 
-## Scope
+Agent setup for the user's machines. No install script: each agent sets itself up for the system it runs on.
 
-- This repository contains personal shell, terminal, editor, window-manager, and service configuration.
-- Preserve existing behavior unless a change is explicitly requested.
-- Keep machine-specific values, credentials, tokens, and private paths out of tracked files.
+## Public repo
 
-## Shell Changes
+This repo is public. Never commit private data: names of people, tax IDs, amounts, accounts, paths to private files, journal or vault contents. Private data lives in the user's vault (see `global/AGENTS.md`).
 
-- Keep Bash-compatible syntax in `bashrc`, `bash_aliases.sh`, and `bash_functions.sh`.
-- Check shell scripts with `bash -n` after editing them.
-- Keep scripts executable when they are intended to be run directly.
-- Prefer small, composable aliases and functions over broad changes to shell startup behavior.
+## Setup
 
-## Installation
+1. Clone this repo to `~/repos/dotfiles`.
+2. Link each folder in `skills/` into `~/.agents/skills/`.
+3. Make the skills visible to every agent on the machine (Claude Code, Codex, others) the way that agent expects, preferably with symlinks to `~/.agents/skills/`.
+4. Link `global/AGENTS.md` as each agent's user-level instructions (for example `~/AGENTS.md`, `~/.codex/AGENTS.md`, `~/.claude/CLAUDE.md`).
+5. Never overwrite existing files without asking. Report what you linked.
 
-- Review `README.md` and installation scripts before running them.
-- Do not run the full install or overwrite files under `$HOME` without explicit user approval.
-- Test changes in isolation before applying them system-wide.
-- `config/AGENTS.md` is the portable installation-level guidance copied to `~/AGENTS.md`.
-- Keep repository-specific instructions in this root `AGENTS.md`; do not duplicate global standards here.
+## Standards
 
-## Git
+- Instructions: `AGENTS.md`.
+- Skills: Agent Skills format (`skills/<name>/SKILL.md`).
+- Prefer open standards over agent-specific features.
 
-- Inspect `git status` before editing and do not overwrite unrelated work.
-- Do not commit, push, or alter remote history unless explicitly requested.
+## Layout
+
+- `global/AGENTS.md`: user-level instructions for every agent.
+- `skills/`: durable skills, one folder each.
