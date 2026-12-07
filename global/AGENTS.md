@@ -1,5 +1,10 @@
 # Global standards
 
+## Communication
+
+- Reply very concisely.
+- Avoid em dashes and parentheses when possible.
+
 ## Repositories
 
 - Keep every Git repository under `~/repos/<name>`.
